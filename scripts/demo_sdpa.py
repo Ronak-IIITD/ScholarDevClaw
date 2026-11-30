@@ -27,7 +27,15 @@ def main() -> None:
         checkout = root / "minGPT"
         checkout.mkdir()
         run("git", "init", "--quiet", cwd=checkout)
-        run("git", "fetch", "--quiet", "--depth=1", MINGPT_URL, MINGPT_COMMIT, cwd=checkout)
+        run(
+            "git",
+            "fetch",
+            "--quiet",
+            "--depth=1",
+            MINGPT_URL,
+            MINGPT_COMMIT,
+            cwd=checkout,
+        )
         run("git", "checkout", "--quiet", "--detach", "FETCH_HEAD", cwd=checkout)
 
         print(run("nanogpt-opt", "--version", cwd=root).strip())
@@ -44,7 +52,8 @@ def main() -> None:
             "Expected a static preview for minGPT.",
         )
         expect(
-            not run("git", "status", "--porcelain", cwd=checkout), "Preview changed the checkout."
+            not run("git", "status", "--porcelain", cwd=checkout),
+            "Preview changed the checkout.",
         )
         print("Original checkout is clean. JSON reports verification: not_run.")
         print()
@@ -54,11 +63,17 @@ def main() -> None:
         refusal.mkdir()
         source = (checkout / MODEL).read_bytes()
         scale = b"1.0 / math.sqrt(k.size(-1))"
-        expect(source.count(scale) == 1, "Pinned minGPT scaling expression was not found.")
-        (refusal / "model.py").write_bytes(source.replace(scale, b"2.0 / math.sqrt(k.size(-1))"))
+        expect(
+            source.count(scale) == 1, "Pinned minGPT scaling expression was not found."
+        )
+        (refusal / "model.py").write_bytes(
+            source.replace(scale, b"2.0 / math.sqrt(k.size(-1))")
+        )
         print("$ nanogpt-opt sdpa custom-scale")
         print(run("nanogpt-opt", "sdpa", "custom-scale", cwd=root), end="")
-        result = json.loads(run("nanogpt-opt", "sdpa", "custom-scale", "--json", cwd=root))
+        result = json.loads(
+            run("nanogpt-opt", "sdpa", "custom-scale", "--json", cwd=root)
+        )
         expect(
             result["ok"]
             and not result["diffs"]
