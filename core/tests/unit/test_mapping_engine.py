@@ -182,8 +182,13 @@ class TestFuzzyMatch:
     def test_pattern_in_name(self):
         assert _fuzzy_match("MyLayerNorm", "layernorm") is True
 
-    def test_name_in_pattern(self):
-        assert _fuzzy_match("ln", "ln_1") is True
+    def test_name_in_pattern_is_rejected(self):
+        # One-directional matching: a short element name must never match a
+        # longer pattern (regression: "step" matched "StepLR" and renamed
+        # Lion's step method to CosineAnnealingWarmup).
+        assert _fuzzy_match("ln", "ln_1") is False
+        assert _fuzzy_match("step", "StepLR") is False
+        assert _fuzzy_match("rate", "learning_rate") is False
 
     def test_alias_expansion(self):
         # "nn.layernorm" has alias "LayerNorm" which normalizes to "layernorm"
@@ -192,8 +197,8 @@ class TestFuzzyMatch:
     def test_no_match(self):
         assert _fuzzy_match("Dropout", "LayerNorm") is False
 
-    def test_empty_pattern(self):
-        assert _fuzzy_match("LayerNorm", "") is True  # empty in anything
+    def test_empty_pattern_matches_nothing(self):
+        assert _fuzzy_match("LayerNorm", "") is False
 
     def test_self_prefix_alias(self):
         # "self.ln_1" has aliases ["ln_1", "self.ln_1", ...]

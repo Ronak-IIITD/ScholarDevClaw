@@ -105,7 +105,10 @@ _CODE_PATTERN_ALIASES: dict[str, list[str]] = {
     "mlp": ["mlp", "self.mlp", "feedforward", "ffn", "gate_proj", "up_proj", "down_proj"],
     "c_fc": ["c_fc", "gate_proj", "up_proj", "fc_in"],
     "n_head": ["n_head", "n_heads", "num_heads", "n_kv_heads", "num_key_value_heads"],
-    "adamw": ["adamw", "adam", "fused_adamw", "configure_optimizers"],
+    # NOTE: no "configure_optimizers" alias — it is the method that *creates*
+    # the optimizer, not an AdamW reference, and it caused the lion spec to
+    # rename GPT.configure_optimizers while train.py still called it.
+    "adamw": ["adamw", "adam", "fused_adamw"],
     "get_lr": ["get_lr", "get_learning_rate", "lr_schedule"],
     # NOTE: no broad "learning_rate" alias — "scheduler" matched
     # build_scheduler() in the cosine benchmark fixture and regressed
@@ -141,18 +144,28 @@ def _exact_match(element_name: str, pattern: str) -> bool:
 
 def _fuzzy_match(element_name: str, pattern: str) -> bool:
     """Return *True* when *element_name* matches *pattern* via case-insensitive
-    substring or known alias expansion."""
+    substring or known alias expansion.
+
+    Matching is deliberately one-directional: the pattern (or one of its
+    aliases) must appear inside the element name, never the reverse.  The
+    reverse direction let short element names match long patterns — e.g.
+    ``step`` matched ``StepLR`` and renamed Lion's ``step`` method to
+    ``CosineAnnealingWarmup``.  Empty patterns match nothing.
+    """
     norm_name = _normalise(element_name)
     norm_pat = _normalise(pattern)
+    if not norm_name or not norm_pat:
+        return False
 
     # Direct substring (case-insensitive)
-    if norm_pat in norm_name or norm_name in norm_pat:
+    if norm_pat in norm_name:
         return True
 
     # Alias expansion — check if any alias of the pattern matches the name
     aliases = _alias_lookup(norm_pat)
     for alias in aliases:
-        if _normalise(alias) in norm_name or norm_name in _normalise(alias):
+        norm_alias = _normalise(alias)
+        if norm_alias and norm_alias in norm_name:
             return True
 
     return False

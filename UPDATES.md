@@ -2,7 +2,28 @@
 
 ## 0) Last Updated + Changelog
 
-**Last updated:** 2026-11-18 (TUI transition test reliability)
+**Last updated:** 2026-12-05 (nanogpt-opt reliability hardening)
+
+### 2026-12-05 (nanogpt-opt reliability hardening)
+
+- Fixed the fuzzy matcher's reverse substring direction: a short element name
+  can no longer match a long pattern (`step` matched `StepLR` and renamed
+  Lion's `step` method). Empty patterns now match nothing. Removed the
+  `adamw → configure_optimizers` alias that renamed `GPT.configure_optimizers`
+  while `train.py` still called it.
+- Made `lion` and `cosine_warmup` creation-only. Their replacement lives in a
+  generated module and no import is inserted, so renaming existing references
+  produced undefined names. `apply` now creates the module and leaves call
+  sites to the user; `suggest` still reports AdamW usage as insertion hints.
+- Added `apply --max-targets N` (default 200) to refuse runaway mappings and
+  `--force` to override. Blocked runs report `blocked` in JSON and exit 1.
+- Warn before `--write` when the git work tree is dirty (revert only restores
+  files this tool touched) and include `dirty_repo` in JSON output.
+- Added regression tests: matcher direction and empty patterns, create-only
+  specs, max-targets block/override, a full 10-spec nanoGPT roundtrip with
+  byte-identical revert and AST-parse check, and a torch-gated
+  forward/backward/Lion-step smoke test. A new CI job runs the training smoke
+  with CPU torch.
 
 ### 2026-11-18 (TUI transition test reliability)
 

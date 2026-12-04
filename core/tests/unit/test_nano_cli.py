@@ -216,6 +216,55 @@ def test_apply_dry_run_writes_nothing(transformer_repo, capsys):
     assert not (transformer_repo / ".nanogpt-opt").exists()
 
 
+def test_apply_max_targets_blocks_and_force_overrides(transformer_repo, capsys):
+    before = _checksums(transformer_repo)
+    base = ["apply", str(transformer_repo), "--spec", "swiglu", "--max-targets", "1"]
+
+    rc = nano_cli.main(base)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "blocked" in out and "--max-targets 1" in out
+    assert _checksums(transformer_repo) == before
+
+    rc = nano_cli.main([*base, "--force"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "dry run" in out
+    assert _checksums(transformer_repo) == before
+
+
+def test_apply_max_targets_json_reports_blocked(transformer_repo, capsys):
+    rc = nano_cli.main(
+        ["apply", str(transformer_repo), "--spec", "swiglu", "--max-targets", "1", "--json"]
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    result = payload["results"][0]
+    assert result["blocked"] is True
+    assert result["target_count"] > 1
+    assert payload["changed_files"] == []
+    assert payload["new_files"] == []
+
+
+def test_module_creation_specs_do_not_rename_existing_code(transformer_repo):
+    model_before = (transformer_repo / "model.py").read_text()
+    train_before = (transformer_repo / "train.py").read_text()
+
+    assert nano_cli.main(["apply", str(transformer_repo), "--spec", "lion", "--write"]) == 0
+    lion = transformer_repo / "lion_optimizer.py"
+    assert "def step" in lion.read_text()
+    assert (transformer_repo / "model.py").read_text() == model_before
+
+    assert (
+        nano_cli.main(["apply", str(transformer_repo), "--spec", "cosine_warmup", "--write"]) == 0
+    )
+    schedule = transformer_repo / "cosine_warmup_schedule.py"
+    assert "get_cosine_warmup_lr" in schedule.read_text()
+    assert (transformer_repo / "train.py").read_text() == train_before
+
+    assert nano_cli.main(["apply", str(transformer_repo), "--revert"]) == 0
+
+
 def test_apply_write_revert_roundtrip(transformer_repo, capsys):
     before = _checksums(transformer_repo)
 

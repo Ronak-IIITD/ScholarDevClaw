@@ -218,22 +218,50 @@ def _unified_preview(path: str, original: str, modified: str) -> str:
     return "".join(diff)
 
 
-def _apply_spec(repo: Path, spec: str) -> dict[str, Any]:
+def _apply_spec(repo: Path, spec: str, max_targets: int | None = None) -> dict[str, Any]:
     from scholardevclaw.application.pipeline import run_generate
 
-    result = run_generate(str(repo), spec, research_spec=load_spec(spec))
+    result = run_generate(str(repo), spec, research_spec=load_spec(spec), max_targets=max_targets)
     if not result.ok:
-        return {"spec": spec, "ok": False, "error": result.error}
+        return {
+            "spec": spec,
+            "ok": False,
+            "error": result.error,
+            "blocked": bool((result.payload or {}).get("blocked")),
+            "target_count": int((result.payload or {}).get("target_count", 0) or 0),
+        }
     return {
         "spec": spec,
         "ok": True,
         "algorithm": result.payload.get("algorithm", ""),
+        "target_count": int(result.payload.get("target_count", 0) or 0),
         "new_files": [
             {"path": f.get("path", ""), "content": f.get("content", "")}
             for f in (result.payload.get("new_files") or [])
         ],
         "transformations": list(result.payload.get("transformations") or []),
     }
+
+
+def _git_dirty_count(repo: Path) -> int | None:
+    """Uncommitted tracked-change count for a git work tree, or None.
+
+    ``-uno`` ignores untracked files: revert only touches paths recorded in
+    the manifest, so an untracked file (e.g. ``__pycache__``) is not a risk.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain", "-uno"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return sum(1 for line in proc.stdout.splitlines() if line.strip())
 
 
 def _spec_write_plan(
@@ -360,11 +388,12 @@ def cmd_apply(args: argparse.Namespace) -> int:
             return _cmd_revert(repo, args.json)
 
     specs, base = _spec_or_all(repo, args.spec)
+    limit = None if args.force or args.max_targets <= 0 else args.max_targets
 
     if not args.write:
         # Dry run: generate per spec against the current file state. Previews
         # of different specs may overlap (nothing is written, no chaining).
-        results = [_apply_spec(repo, name) for name in specs]
+        results = [_apply_spec(repo, name, limit) for name in specs]
         created: list[dict[str, str]] = []
         transformations: list[dict[str, str]] = []
         for item in results:
@@ -377,12 +406,15 @@ def cmd_apply(args: argparse.Namespace) -> int:
                 "spec": item["spec"],
                 "ok": item.get("ok", False),
                 "error": item.get("error"),
+                "blocked": item.get("blocked", False),
+                "target_count": item.get("target_count", 0),
                 "algorithm": item.get("algorithm", ""),
                 "new_file_count": len(item.get("new_files", [])),
                 "transformation_count": len(item.get("transformations", [])),
             }
             for item in results
         ]
+        blocked = any(item.get("blocked") for item in results)
         if args.json:
             _print_json(
                 {
@@ -399,9 +431,15 @@ def cmd_apply(args: argparse.Namespace) -> int:
                     },
                 }
             )
-            return 0
+            return 1 if blocked else 0
         print(f"nanogpt-opt apply (dry run): {repo}")
         for item in results:
+            if item.get("blocked"):
+                print(
+                    f"  {item['spec']}: blocked — {item.get('target_count', 0)} targets "
+                    f"exceed --max-targets {limit} (use --force to override)"
+                )
+                continue
             if not item.get("ok"):
                 print(f"  {item['spec']}: generation failed ({item.get('error')})")
                 continue
@@ -410,6 +448,8 @@ def cmd_apply(args: argparse.Namespace) -> int:
                 f"{len(item['transformations'])} transformation(s)"
             )
         if not created and not transformations:
+            if blocked:
+                return 1
             print("  nothing to apply (repo already matches the selected specs, or no targets)")
             return 0
         print("  dry run — nothing written. Re-run with --write to apply.")
@@ -419,13 +459,19 @@ def cmd_apply(args: argparse.Namespace) -> int:
             print("  new files that would be created:")
             for f in created:
                 print(f"    + {f['path']}")
-        return 0
+        return 1 if blocked else 0
 
     with _patch_lock(repo):
-        return _apply_write(repo, specs, base, args.json)
+        return _apply_write(repo, specs, base, args.json, limit)
 
 
-def _apply_write(repo: Path, specs: list[str], base: dict[str, Any], as_json: bool) -> int:
+def _apply_write(
+    repo: Path,
+    specs: list[str],
+    base: dict[str, Any],
+    as_json: bool,
+    max_targets: int | None = None,
+) -> int:
     # Generate and write one spec at a time so
     # later specs build on the files written by earlier ones (chained
     # originals; revert walks the chain backwards).
@@ -435,14 +481,26 @@ def _apply_write(repo: Path, specs: list[str], base: dict[str, Any], as_json: bo
     created: list[dict[str, str]] = []
     transformations: list[dict[str, str]] = []
     results_summary = []
+    blocked = False
+    dirty_count = _git_dirty_count(repo)
+    if dirty_count and not as_json:
+        print(
+            f"  warning: repository has {dirty_count} uncommitted change(s); "
+            "revert only restores files this tool touched",
+            file=sys.stderr,
+        )
     for name in specs:
-        item = _apply_spec(repo, name)  # reads the current disk state
+        item = _apply_spec(repo, name, max_targets)  # reads the current disk state
         ok = bool(item.get("ok"))
+        if item.get("blocked"):
+            blocked = True
         results_summary.append(
             {
                 "spec": name,
                 "ok": ok,
                 "error": item.get("error"),
+                "blocked": item.get("blocked", False),
+                "target_count": item.get("target_count", 0),
                 "algorithm": item.get("algorithm", ""),
                 "new_file_count": len(item.get("new_files", [])) if ok else 0,
                 "transformation_count": len(item.get("transformations", [])) if ok else 0,
@@ -511,13 +569,20 @@ def _apply_write(repo: Path, specs: list[str], base: dict[str, Any], as_json: bo
             "wrote_files": sorted({t["file"] for t in transformations}),
             "created_files": [f["path"] for f in created],
         }
+        if dirty_count is not None:
+            payload["dirty_repo"] = dirty_count
         if not nothing_done:
             payload["manifest"] = str(path.relative_to(repo))
         _print_json(payload)
-        return 0
+        return 1 if blocked else 0
     print(f"nanogpt-opt apply: {repo}")
     for entry in results_summary:
-        if not entry["ok"]:
+        if entry.get("blocked"):
+            print(
+                f"  {entry['spec']}: blocked — {entry.get('target_count', 0)} targets "
+                f"exceed --max-targets {max_targets} (use --force to override)"
+            )
+        elif not entry["ok"]:
             print(f"  {entry['spec']}: generation failed ({entry.get('error')})")
         else:
             print(
@@ -525,6 +590,8 @@ def _apply_write(repo: Path, specs: list[str], base: dict[str, Any], as_json: bo
                 f"{entry['transformation_count']} transformation(s)"
             )
     if nothing_done:
+        if blocked:
+            return 1
         print("  nothing to apply (repo already matches the selected specs, or no targets)")
         return 0
     print(f"  wrote {len(transformations)} file(s), created {len(created)} new file(s)")
@@ -534,7 +601,7 @@ def _apply_write(repo: Path, specs: list[str], base: dict[str, Any], as_json: bo
         print(f"    + {f['path']}")
     print(f"  manifest: {_manifest_path(repo).relative_to(repo)}")
     print("  revert with: nanogpt-opt apply <repo> --revert")
-    return 0
+    return 1 if blocked else 0
 
 
 def _cmd_revert(repo: Path, as_json: bool) -> int:
@@ -795,6 +862,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--spec", help="Only apply this spec")
     p_apply.add_argument("--write", action="store_true", help="Actually modify the repository")
     p_apply.add_argument("--revert", action="store_true", help="Restore files from the manifest")
+    p_apply.add_argument(
+        "--max-targets",
+        type=int,
+        default=200,
+        help="Refuse a spec mapping more than N targets (default 200; 0 disables)",
+    )
+    p_apply.add_argument(
+        "--force", action="store_true", help="Ignore --max-targets and apply anyway"
+    )
     p_apply.add_argument("--json", action="store_true", help="Machine-readable output")
 
     p_validate = sub.add_parser(

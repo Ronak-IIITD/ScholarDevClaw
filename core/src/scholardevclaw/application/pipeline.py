@@ -1406,6 +1406,7 @@ def run_generate(
     log_callback: LogCallback | None = None,
     analysis: dict[str, Any] | None = None,
     research_spec: dict[str, Any] | None = None,
+    max_targets: int | None = None,
 ) -> PipelineResult:
     from scholardevclaw.patch_generation.generator import PatchGenerator
 
@@ -1438,6 +1439,21 @@ def run_generate(
             **spec_override,
         )
 
+        targets = mapping_result.get("targets", [])
+        if max_targets is not None and len(targets) > max_targets:
+            message = (
+                f"refusing to generate: {len(targets)} targets exceed the limit "
+                f"of {max_targets} (use --force to override)"
+            )
+            _log(logs, message, log_callback)
+            return PipelineResult(
+                ok=False,
+                title="Patch Generation",
+                payload={"spec": spec_name, "target_count": len(targets), "blocked": True},
+                logs=logs,
+                error=message,
+            )
+
         generator = PatchGenerator(path, llm_assistant=llm_assistant)
         _log(logs, "Generating patch artifacts", log_callback)
         patch = generator.generate(mapping_result)
@@ -1466,6 +1482,7 @@ def run_generate(
         payload = {
             "spec": spec_name,
             "algorithm": spec.get("algorithm", {}).get("name", "Unknown"),
+            "target_count": len(targets),
             "algorithm_name": getattr(
                 patch,
                 "algorithm_name",

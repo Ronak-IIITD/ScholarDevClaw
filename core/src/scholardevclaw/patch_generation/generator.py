@@ -602,6 +602,12 @@ _TRANSFORMER_REGISTRY: dict[str, Any] = {
     "gradient_checkpointing": lambda orig, repl: GradientCheckpointingTransformer(),
 }
 
+# Specs whose replacement lives in a newly created module: renaming existing
+# references to the module/class name would introduce an undefined name (no
+# import is inserted) and can corrupt unrelated code.  These specs only create
+# the module and report insertion points; wiring it in stays with the user.
+_CREATE_ONLY_ALGORITHMS = frozenset({"lion", "cosine_warmup"})
+
 
 _ALGORITHM_KEY_ALIASES: dict[str, str] = {
     "rms_norm": "rmsnorm",
@@ -2264,6 +2270,11 @@ Please fix the code to resolve these errors. Return ONLY the fixed code without 
         """
         targets = mapping_result.get("targets", [])
         spec = mapping_result.get("research_spec", {})
+
+        # Module-creation-only specs must not rename existing references: the
+        # replacement name lives in the new module and no import is inserted.
+        if _resolve_algorithm_key(spec) in _CREATE_ONLY_ALGORITHMS:
+            return []
 
         if not targets:
             return []
