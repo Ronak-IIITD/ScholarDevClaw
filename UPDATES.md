@@ -24,10 +24,11 @@
   byte-identical revert and AST-parse check, and a torch-gated
   forward/backward/Lion-step smoke test. A new CI job runs the training smoke
   with CPU torch.
-- Pinned FastAPI below 0.137 after CI resolved 0.165.1, whose new telemetry
-  middleware calls `opentelemetry._logs.get_logger` with a signature that is
-  incompatible with opentelemetry-api 1.46 and fails every TestClient request.
-  0.136.x is the newest locally verified release without that code path.
+- Pinned `opentelemetry-api<1.46` after CI resolved FastAPI 0.165.1, whose
+  telemetry middleware calls the deprecated `_logs.get_logger` with positional
+  arguments; opentelemetry-api 1.46 made that signature keyword-only and
+  failed every TestClient request. FastAPI and its required starlette 1.x
+  stay unpinned.
 
 ### 2026-11-18 (TUI transition test reliability)
 

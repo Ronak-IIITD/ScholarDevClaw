@@ -53,10 +53,10 @@ dependencies = [
     "gitpython>=3.1.40",
     "click>=8.1.0",
     "pymupdf>=1.23.0",
-    # The 0.165 telemetry middleware is incompatible with
-    # opentelemetry-api 1.46 (get_logger signature mismatch); 0.136.x is
-    # the newest locally verified release without that path.
-    "fastapi>=0.111.0,<0.137",
+    "fastapi>=0.111.0",
+    # FastAPI 0.165 telemetry calls the deprecated _logs.get_logger with
+    # positional args; opentelemetry-api 1.46 changed that signature.
+    "opentelemetry-api>=1.44.0,<1.46",
     "uvicorn>=0.30.0",
     "pydantic>=2.7.0",
     "pydantic-settings>=2.2.0",
@@ -119,10 +119,7 @@ knowledge = [
     "qdrant-client>=1.9.0",
 ]
 product = [
-    # The 0.165 telemetry middleware is incompatible with
-    # opentelemetry-api 1.46 (get_logger signature mismatch); 0.136.x is
-    # the newest locally verified release without that path.
-    "fastapi>=0.111.0,<0.137",
+    "fastapi>=0.111.0",
     "uvicorn[standard]>=0.30.0",
     "gradio>=4.36.0",
     "jinja2>=3.1.0",
