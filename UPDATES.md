@@ -2,7 +2,25 @@
 
 ## 0) Last Updated + Changelog
 
-**Last updated:** 2026-12-05 (nanogpt-opt reliability hardening)
+**Last updated:** 2026-12-31 (SDPA preview evaluation)
+
+### 2026-12-31 (SDPA preview evaluation)
+
+- Installed the published `2.1.0a1` wheel in a fresh environment. The demo
+  proposed one diff for minGPT `37baab71b9ab`, left Git clean, and skipped a
+  custom scale. nanoGPT `3adf61e154c3` returned `already_migrated`.
+- Applied the diff separately to a disposable copy. With identical weights,
+  maximum absolute errors across lengths 1, 64, 128 and 512 were below
+  `2.4e-7` for outputs and `1e-5` for input and parameter gradients. The
+  CLI itself still reports `verification: "not_run"`.
+- At 512 tokens the attention layer's median forward time fell from 17.67 to
+  11.79 ms (30 runs after 5 warmups, alternating order, i7-13620H, one CPU
+  thread, PyTorch 2.12, FP32, eval mode, batch 2, width 256, 4 heads).
+  This measures one layer on one machine. Training and GPU performance remain
+  untested.
+- At `6a7ceaa`, all 33 SDPA preview tests passed. The separate legacy benchmark
+  scored 0.800: six matches and four partial matches across ten cases. All
+  candidates imported; only two had smoke-test results.
 
 ### 2026-12-05 (nanogpt-opt reliability hardening)
 
