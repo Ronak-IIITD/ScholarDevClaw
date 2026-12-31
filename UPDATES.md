@@ -2,7 +2,23 @@
 
 ## 0) Last Updated + Changelog
 
-**Last updated:** 2026-12-31 (SDPA preview evaluation)
+**Last updated:** 2026-12-31 (guarded SDPA migrations and full ViT benchmark)
+
+### 2026-12-31 (guarded SDPA migrations and full ViT benchmark)
+
+- Added single-file template checks, opt-in apply and guarded rollback in
+  `2.1.0a2`. The CPU checks run on built-in attention fixtures. Added these
+  tests to the PyTorch CI job.
+- Scanned 214 Python files at timm `2696eedd1b17`: one supported ViT site,
+  41 skipped candidates, zero scan errors. Transformers `ecff27cf19b4`
+  `models/llama` returned one unsupported site and no diff.
+- `scripts/benchmark_sdpa_vit.py` applied the change and restored the original
+  file. ViT-B/16 (86,859,496 parameters, 12 blocks) ran on an RTX 4050 Laptop
+  GPU, PyTorch 2.12.0+cu130, batch 2, synthetic 384×384 FP32 inputs. Median
+  forward latency was 60.32 ms before and 54.41 ms after (30 timed passes per
+  model, five warmups). Maximum absolute logit error was 2.69e-6 or less;
+  input and parameter gradient errors stayed below 4.19e-6 over three SGD
+  steps. This run used random weights and does not measure accuracy.
 
 ### 2026-12-31 (SDPA preview evaluation)
 

@@ -96,6 +96,11 @@ def test_preview_rewrites_attention_and_preserves_surrounding_source():
         (b"import torch.nn as nn", b"import fake_nn as nn", "inheriting"),
         (b"import torch\n", b"import fake_torch as torch\n", "mask initialization"),
         (b"torch.tril", b"torch.triu", "lower-triangular mask"),
+        (
+            b"self.n_head = config.n_head",
+            b"self.bias.zero_()\n        self.n_head = config.n_head",
+            "mask",
+        ),
         (b"    def forward", b"    @custom_decorator\n    def forward", "forward differs"),
         (
             b"class CausalSelfAttention",
@@ -248,6 +253,114 @@ def test_pipeline_exposes_the_same_preview(tmp_path):
     assert result.ok
     assert result.payload["sites"][0]["status"] == "supported"
     assert "model.py" in result.payload["diffs"]
+
+
+# Adapted from timm v0.6.13, Copyright 2020 Ross Wightman (see LICENSE-timm).
+VIT = b"""import torch.nn as nn
+class Attention(nn.Module):
+    def __init__(self, dim, num_heads=8, qkv_bias=False, attn_drop=0., proj_drop=0.):
+        super().__init__()
+        assert dim % num_heads == 0, 'dim should be divisible by num_heads'
+        self.num_heads = num_heads
+        head_dim = dim // num_heads
+        self.scale = head_dim ** -0.5
+        self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
+        self.attn_drop = nn.Dropout(attn_drop)
+        self.proj = nn.Linear(dim, dim)
+        self.proj_drop = nn.Dropout(proj_drop)
+
+    def forward(self, x):
+        B, N, C = x.shape
+        qkv = self.qkv(x).reshape(B, N, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+        q, k, v = qkv.unbind(0)
+        attn = (q @ k.transpose(-2, -1)) * self.scale
+        attn = attn.softmax(dim=-1)
+        attn = self.attn_drop(attn)
+        x = (attn @ v).transpose(1, 2).reshape(B, N, C)
+        x = self.proj(x)
+        x = self.proj_drop(x)
+        return x
+"""
+
+
+def test_vit_only_matches_standard_attention():
+    preview = preview_sdpa(VIT)
+    assert b"scaled_dot_product_attention" in preview.modified
+    assert b"scale=self.scale" in preview.modified
+    assert preview_sdpa(preview.modified).sites[0].status == "already_migrated"
+    for source in (VIT.replace(b"-0.5", b"-0.3"), VIT.replace(b"dim=-1", b"dim=1")):
+        assert not preview_sdpa(source).diff
+
+
+@pytest.mark.parametrize("source", [SOURCE, VIT], ids=["mingpt", "vit"])
+def test_verified_apply_and_guarded_rollback(tmp_path, capsys, source):
+    pytest.importorskip("torch")
+    original = source + b"\nraise RuntimeError('must never import target')\n"
+    path = tmp_path / "model.py"
+    path.write_bytes(original)
+    args = ["sdpa", str(tmp_path), "--json"]
+    for action in ("--verify", "--apply"):
+        assert nano_cli.main([*args, action, "model.py"]) == 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["verification"] == "template_passed"
+        assert result["checks"][0]["max_gradient_error"] < 1e-4
+        assert result["dry_run"] == (action == "--verify")
+        if action == "--verify":
+            assert path.read_bytes() == original
+    migrated = path.read_bytes()
+    assert migrated == preview_sdpa(original).modified
+    path.write_bytes(migrated + b"# user edit\n")
+    assert nano_cli.main([*args, "--rollback", "model.py"]) == 1
+    assert path.read_bytes().endswith(b"# user edit\n")
+    path.write_bytes(migrated)
+    assert nano_cli.main([*args, "--rollback", "model.py"]) == 0
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_apply_rejects_unsafe_targets_and_existing_backup(tmp_path):
+    path = tmp_path / "model.py"
+    path.write_bytes(SOURCE)
+    (tmp_path / "link.py").symlink_to(path)
+    backup = tmp_path / "model.py.sdpa.bak"
+    backup.write_bytes(b"existing")
+    for name in ("link.py", "../model.py", str(path), "model.py"):
+        assert nano_cli.main(["sdpa", str(tmp_path), "--apply", name]) == 1
+    assert path.read_bytes() == SOURCE
+    assert backup.read_bytes() == b"existing"
+
+
+def test_failed_verification_blocks_apply(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    path = tmp_path / "model.py"
+    path.write_bytes(SOURCE)
+    monkeypatch.setattr(
+        torch.nn.functional, "scaled_dot_product_attention", lambda q, *args, **kwargs: q
+    )
+    assert nano_cli.main(["sdpa", str(tmp_path), "--apply", "model.py"]) == 1
+    assert path.read_bytes() == SOURCE
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_no_abbreviated_write_flags(tmp_path):
+    with pytest.raises(SystemExit, match="2"):
+        nano_cli.main(["sdpa", str(tmp_path), "--app", "model.py"])
+
+
+def test_concurrent_edit_blocks_apply(tmp_path, monkeypatch):
+    from scholardevclaw.application import sdpa
+
+    path = tmp_path / "model.py"
+    path.write_bytes(SOURCE)
+
+    def edit_during_check(pattern):
+        path.write_bytes(b"# edited")
+        return {}
+
+    monkeypatch.setattr(sdpa, "_check_template", edit_during_check)
+    assert nano_cli.main(["sdpa", str(tmp_path), "--apply", "model.py", "--json"]) == 1
+    assert path.read_bytes() == b"# edited"
+    assert list(tmp_path.iterdir()) == [path]
 
 
 def test_emitted_code_matches_outputs_gradients_and_state_dict():

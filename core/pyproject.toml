@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scholardevclaw"
-version = "2.1.0a1"
-description = "Preview minGPT-style causal attention migrations to PyTorch SDPA."
+version = "2.1.0a2"
+description = "Preview and migrate supported minGPT and timm ViT attention to PyTorch SDPA."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -81,7 +81,7 @@ dependencies = [
 
 [project.optional-dependencies]
 arxiv = ["arxiv>=1.4.0"]
-torch = ["torch>=2.0.0"]
+torch = ["torch>=2.1.0"]
 ml = [
     "torch>=2.0.0",
     "transformers>=4.35.0",
