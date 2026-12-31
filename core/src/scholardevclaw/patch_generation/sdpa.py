@@ -1,4 +1,4 @@
-"""Preview the minGPT causal-attention migration without executing repository code."""
+"""Preview strict attention migrations without executing repository code."""
 
 from __future__ import annotations
 
@@ -54,6 +54,39 @@ _REPLACEMENT = """y = F.scaled_dot_product_attention(
     dropout_p=self.attn_dropout.p if self.attn_dropout.training else 0.0,
 )
 """
+# Adapted from timm v0.6.13 vision_transformer.Attention, Copyright 2020
+# Ross Wightman (Apache-2.0, LICENSE-timm). Isolated for structural matching.
+_VIT = """import torch.nn as nn
+class Attention(nn.Module):
+    def __init__(self, dim, num_heads=8, qkv_bias=False, attn_drop=0., proj_drop=0.):
+        super().__init__()
+        assert dim % num_heads == 0, 'dim should be divisible by num_heads'
+        self.num_heads = num_heads
+        head_dim = dim // num_heads
+        self.scale = head_dim ** -0.5
+        self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
+        self.attn_drop = nn.Dropout(attn_drop)
+        self.proj = nn.Linear(dim, dim)
+        self.proj_drop = nn.Dropout(proj_drop)
+
+    def forward(self, x):
+        B, N, C = x.shape
+        qkv = self.qkv(x).reshape(B, N, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+        q, k, v = qkv.unbind(0)
+        attn = (q @ k.transpose(-2, -1)) * self.scale
+        attn = attn.softmax(dim=-1)
+        attn = self.attn_drop(attn)
+        x = (attn @ v).transpose(1, 2).reshape(B, N, C)
+        x = self.proj(x)
+        x = self.proj_drop(x)
+        return x
+"""
+_VIT_CLASS = ast.dump(ast.parse(_VIT).body[1])
+_VIT_REPLACEMENT = """x = nn.functional.scaled_dot_product_attention(
+    q, k, v, scale=self.scale,
+    dropout_p=self.attn_drop.p if self.attn_drop.training else 0.0,
+).transpose(1, 2).reshape(B, N, C)
+"""
 _IGNORED_DIRS = {
     ".git",
     ".venv",
@@ -77,6 +110,7 @@ class SdpaSite:
     line: int
     status: str
     reason: str
+    pattern: str = ""
 
 
 @dataclass
@@ -121,7 +155,7 @@ class _SdpaTransformer(cst.CSTTransformer):
         if not methods:
             return updated_node
         forward = methods[0]
-        calls = m.findall(forward, m.Call())
+        calls = [call for call in m.findall(forward, m.Call()) if isinstance(call, cst.Call)]
         sdpa_calls = [
             call
             for call in calls
@@ -167,8 +201,9 @@ class _SdpaTransformer(cst.CSTTransformer):
         if sdpa_calls:
             site.reason = "an SDPA-like call has an ambiguous or shadowed binding"
             return updated_node
-        if len(methods) != 1 or ast.dump(function) != ast.dump(_FORWARD):
-            site.reason = "forward differs from the supported minGPT attention pattern"
+        vit = tree.name == "Attention" and ast.dump(tree) == _VIT_CLASS
+        if not vit and (len(methods) != 1 or ast.dump(function) != ast.dump(_FORWARD)):
+            site.reason = "forward differs from the supported minGPT or timm ViT attention pattern"
             return updated_node
         if (
             original_node.decorators
@@ -180,6 +215,14 @@ class _SdpaTransformer(cst.CSTTransformer):
         ):
             site.reason = "expected a top-level class directly inheriting from torch.nn.Module"
             return updated_node
+        if vit:
+            for call in m.findall(original_node, m.Call()):
+                assert isinstance(call, cst.Call)
+                name = get_full_name_for_node(call.func) or ""
+                if name.startswith("nn.") and not self._is_import(call.func, "torch." + name):
+                    site.reason = "ambiguous or shadowed torch.nn binding"
+                    return updated_node
+            return self._rewrite(original_node, forward, site, 10, 3, 7, _VIT_REPLACEMENT, "vit")
         bindings = {
             "F.softmax": "torch.nn.functional.softmax",
             "math.sqrt": "math.sqrt",
@@ -218,7 +261,17 @@ class _SdpaTransformer(cst.CSTTransformer):
         ):
             site.reason = "expected one unmodified nn.Dropout(config.attn_pdrop) attention module"
             return updated_node
-        if not any(ast.dump(node) == ast.dump(_MASK) for node in initializers[0].body):
+        mask_uses = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and node.attr == "bias"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "self"
+        ]
+        if len(mask_uses) != 1 or not any(
+            ast.dump(node) == ast.dump(_MASK) for node in initializers[0].body
+        ):
             site.reason = "expected the standard minGPT lower-triangular mask buffer"
             return updated_node
         init_bindings = {
@@ -227,40 +280,58 @@ class _SdpaTransformer(cst.CSTTransformer):
             "torch.ones": "torch.ones",
         }
         for call in m.findall(original_node, m.Call()):
+            assert isinstance(call, cst.Call)
             expected = init_bindings.get(get_full_name_for_node(call.func) or "")
             if expected and not self._is_import(call.func, expected):
                 site.reason = "ambiguous or shadowed binding for dropout or mask initialization"
                 return updated_node
 
-        assert isinstance(forward.body, cst.IndentedBlock)
+        return self._rewrite(
+            original_node, forward, site, _FORWARD_STATEMENT_COUNT, 5, 10, _REPLACEMENT, "mingpt"
+        )
+
+    def _rewrite(
+        self,
+        original_node: cst.ClassDef,
+        forward: cst.FunctionDef,
+        site: SdpaSite,
+        count: int,
+        start: int,
+        end: int,
+        code: str,
+        pattern: str,
+    ) -> cst.ClassDef:
+        assert isinstance(original_node.body, cst.IndentedBlock)
         # Semicolon-separated statements have the same AST but a different CST.
-        if len(forward.body.body) != _FORWARD_STATEMENT_COUNT:
+        if not isinstance(forward.body, cst.IndentedBlock) or len(forward.body.body) != count:
             site.reason = "expected one statement per line in forward"
-            return updated_node
-        removed = forward.body.body[5:10]
+            return original_node
+        removed = forward.body.body[start:end]
         if any(not isinstance(node, cst.SimpleStatementLine) for node in removed):
             site.reason = "expected a straight-line attention block"
-            return updated_node
-        comments = []
+            return original_node
+        comments: list[cst.EmptyLine] = []
         for node in removed:
             assert isinstance(node, cst.SimpleStatementLine)
             comments.extend(node.leading_lines)
             leading_comments = {id(line.comment) for line in node.leading_lines}
             for comment in m.findall(node, m.Comment()):
+                assert isinstance(comment, cst.Comment)
                 if id(comment) not in leading_comments:
                     comments.append(cst.EmptyLine(comment=comment))
-        replacement = cst.parse_statement(
-            _REPLACEMENT, config=self.module.config_for_parsing
-        ).with_changes(leading_lines=comments)
+        replacement = cst.parse_statement(code, config=self.module.config_for_parsing).with_changes(
+            leading_lines=comments
+        )
         migrated = forward.with_changes(
             body=forward.body.with_changes(
-                body=[*forward.body.body[:5], replacement, *forward.body.body[10:]]
+                body=[*forward.body.body[:start], replacement, *forward.body.body[end:]]
             )
         )
         site.status = "supported"
-        site.reason = "replace manual attention with SDPA using the existing mask and dropout mode"
-        return updated_node.with_changes(
-            body=updated_node.body.with_changes(
+        site.pattern = pattern
+        site.reason = f"replace manual {pattern} attention with SDPA preserving dropout mode"
+        return original_node.with_changes(
+            body=original_node.body.with_changes(
                 body=[migrated if node is forward else node for node in original_node.body.body]
             )
         )

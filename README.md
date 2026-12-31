@@ -1,30 +1,28 @@
 # ScholarDevClaw
 
-Preview a source migration from minGPT-style causal attention to PyTorch's
-`scaled_dot_product_attention` (SDPA). `nanogpt-opt` shows a unified diff,
-reports why it skipped unfamiliar patterns, and leaves the checkout untouched.
+Migrate supported minGPT and timm Vision Transformer attention to PyTorch's
+`scaled_dot_product_attention` (SDPA). `nanogpt-opt sdpa` previews the diff and
+explains skipped patterns. Writes require an explicit file and `--apply`.
 
 ## Install the developer preview
 
-Use Python 3.10–3.12 and Git. The preview runs without PyTorch, a GPU, Node.js,
-or API credentials. The proposed code uses PyTorch 2.0 or later.
+Use Python 3.10–3.12 and Git. From this checkout, install the current CLI
+with PyTorch for numerical checks. For static preview alone use `./core`
+without the `[torch]` extra.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/Ronak-IIITD/ScholarDevClaw/releases/download/preview-v2.1.0a1/scholardevclaw-2.1.0a1-py3-none-any.whl
+python -m pip install './core[torch]'
 nanogpt-opt --version
 ```
 
-The [GitHub prerelease](https://github.com/Ronak-IIITD/ScholarDevClaw/releases/tag/preview-v2.1.0a1)
-also includes the source archive and SHA-256 checksums. To install from a
-checkout, run `python -m pip install ./core` in its root.
+The older [2.1.0a1 prerelease](https://github.com/Ronak-IIITD/ScholarDevClaw/releases/tag/preview-v2.1.0a1)
+only previews minGPT migrations.
 
 ## Reproduce the demo
 
 ```bash
-git clone --branch preview-v2.1.0a1 https://github.com/Ronak-IIITD/ScholarDevClaw.git
-cd ScholarDevClaw
 python scripts/demo_sdpa.py
 ```
 
@@ -46,14 +44,47 @@ nanogpt-opt sdpa /path/to/repo --json
 | Attention pattern | Preview result |
 |---|---|
 | Pinned minGPT's manual causal attention | Proposes an SDPA call using the existing mask and attention dropout mode |
+| timm v0.6.13 `vision_transformer.Attention` | Preserves explicit scale, dropout mode and output layout |
 | Already calls native SDPA, as in nanoGPT | Reports `already_migrated` and emits no diff for the site |
 | Custom scaling, masks, or ambiguous bindings | Reports `unsupported` with a reason and emits no diff for the site |
 
-The matcher expects minGPT's forward layout, packed Q/K/V projections, standard
-scaling, lower-triangular mask buffer, and `nn.Dropout`. It keeps parameter names
-and the mask buffer. The command performs static analysis and reports
-`verification: "not_run"`. Runtime numerical checks and applying SDPA patches
-are future milestones.
+## Verify, apply and undo one file
+
+Use a trusted, idle checkout with no concurrent writers. Review the diff first.
+Paths following flags are relative to the repository root.
+
+```bash
+nanogpt-opt sdpa /path/to/minGPT --verify mingpt/model.py --json
+nanogpt-opt sdpa /path/to/minGPT --apply mingpt/model.py
+# Run your own model tests. To undo the migration:
+nanogpt-opt sdpa /path/to/minGPT --rollback mingpt/model.py
+```
+
+Preview reports `not_run`. Verify and apply compare outputs, input gradients
+and parameter gradients on built-in CPU fixtures in eval mode (lengths 1, 8,
+32; `rtol=1e-5`, `atol=1e-6`). `template_passed` covers the matched pattern.
+The CLI never imports the target model. Check custom hooks, training, target
+PyTorch compatibility and deployment hardware separately.
+
+Apply rewrites all supported sites in the selected file, creates a sibling
+`.sdpa.bak` hard link to the original, and atomically replaces the file.
+Existing backups block application. Rollback requires the current bytes to
+match the migration regenerated from the backup. Use the same CLI version.
+Keep the backup private and remove it after accepting the change.
+
+## Reproduce the full ViT benchmark
+
+```bash
+python -m pip install torchvision pillow
+python scripts/benchmark_sdpa_vit.py
+```
+
+This separate benchmark downloads and runs [pinned timm code](https://github.com/huggingface/pytorch-image-models/tree/2696eedd1b1763b9da06e68c1af3c5ed360fe687)
+in a temporary checkout. It checks migration and rollback, 12 SDPA calls,
+logits, losses and gradients over three SGD steps. It times 30 alternating
+forward passes per model after five warmups, using CUDA when available.
+Inputs are synthetic 384×384 images, batch 2, FP32, with identical random
+weights. Results measure numerical agreement and latency, not accuracy.
 
 ## Contributing
 

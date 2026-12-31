@@ -1,14 +1,15 @@
 # ScholarDevClaw
 
-ScholarDevClaw provides `nanogpt-opt sdpa`, a static preview for migrating
-minGPT-style causal attention to PyTorch's native SDPA. It shows a unified diff
-and explains skipped patterns. The target checkout stays untouched.
+`nanogpt-opt sdpa` previews supported minGPT and timm ViT migrations to PyTorch
+SDPA. Install the `torch` extra for `--verify FILE` and `--apply FILE`.
+Checks run on built-in templates only. `--rollback FILE` restores an unchanged
+migration from its sibling backup.
 
-The GitHub developer preview runs on Python 3.10–3.12 without PyTorch or API
-credentials. The proposed code targets PyTorch 2.0 or later. The command reports
+Static preview runs on Python 3.10–3.12 without PyTorch or API
+credentials. Use PyTorch 2.1 or later for migrations. The command reports
 `verification: "not_run"` for its static preview.
 
-- [Download the wheel or source archive](https://github.com/Ronak-IIITD/ScholarDevClaw/releases/tag/preview-v2.1.0a1)
+- [Installation and migration instructions](https://github.com/Ronak-IIITD/ScholarDevClaw#verify-apply-and-undo-one-file)
 - [Reproduce the pinned minGPT demo](https://github.com/Ronak-IIITD/ScholarDevClaw#reproduce-the-demo)
 - [Contribute an attention fixture](https://github.com/Ronak-IIITD/ScholarDevClaw/blob/main/CONTRIBUTING.md)
 

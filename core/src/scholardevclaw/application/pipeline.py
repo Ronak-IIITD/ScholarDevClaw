@@ -1542,12 +1542,18 @@ def run_generate(
         )
 
 
-def run_sdpa_preview(repo_path: str) -> PipelineResult:
-    """Build a static SDPA migration preview through the shared workflow layer."""
+def run_sdpa_preview(
+    repo_path: str, *, action: str = "preview", filename: str = ""
+) -> PipelineResult:
+    """Default to a read-only scan. Mutations require an explicit action and file."""
+    from scholardevclaw.application.sdpa import sdpa_file
     from scholardevclaw.patch_generation.sdpa import preview_sdpa_repo
 
     try:
-        payload = preview_sdpa_repo(_ensure_repo(repo_path))
+        root = _ensure_repo(repo_path)
+        payload = (
+            preview_sdpa_repo(root) if action == "preview" else sdpa_file(root, action, filename)
+        )
         return PipelineResult(
             ok=not payload["errors"],
             title="SDPA Migration Preview",

@@ -214,7 +214,7 @@ jobs:
           git clone --filter=blob:none --no-checkout https://github.com/karpathy/nanoGPT.git ../test_repos/nanogpt
           git -C ../test_repos/nanogpt checkout --detach 3adf61e154c3fe3fca428ad6bc3818b27a3b8291
       - name: Run patched-nanoGPT forward/backward smoke
-        run: python -m pytest tests/e2e/test_nano_training_smoke.py -q
+        run: python -m pytest tests/e2e/test_nano_training_smoke.py tests/unit/test_sdpa_preview.py -q
 
   # ──────────────────────────────────────────────
   # TypeScript Agent — staged: install → lint + test + build (parallel)

@@ -6,7 +6,7 @@ Commands
     apply     Preview (default) or apply the patch; ``--revert`` restores.
     validate  Honest verification: compile / tests / benchmark, with explicit
               ``skipped`` states — a stage that did not run never reports pass.
-    sdpa      Preview the supported minGPT causal-attention migration.
+    sdpa      Preview, verify, apply or roll back supported attention migrations.
 
 Design rules:
 - Additive entry point; the legacy ``scholardevclaw`` CLI is untouched.
@@ -812,7 +812,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def cmd_sdpa(args: argparse.Namespace) -> int:
     from scholardevclaw.application.pipeline import run_sdpa_preview
 
-    result = run_sdpa_preview(args.repo)
+    action = next((key for key in ("verify", "apply", "rollback") if getattr(args, key)), "preview")
+    result = run_sdpa_preview(args.repo, action=action, filename=getattr(args, action, ""))
     if args.json:
         _print_json({**result.payload, "ok": result.ok, "error": result.error})
         return 0 if result.ok else 1
@@ -820,7 +821,10 @@ def cmd_sdpa(args: argparse.Namespace) -> int:
         _err(result.error or "could not scan repository")
         return 1
     payload = result.payload
-    print(f"nanogpt-opt sdpa (preview): {payload['repo']}")
+    print(f"nanogpt-opt sdpa ({action}): {payload['repo']}")
+    if action == "rollback":
+        print(f"  Restored {payload['file']} from backup.")
+        return 0
     print(f"  Python files scanned: {payload['files_scanned']}")
     for site in payload["sites"]:
         print(
@@ -833,7 +837,18 @@ def cmd_sdpa(args: argparse.Namespace) -> int:
         print("  no attention candidates found")
     for diff in payload["diffs"].values():
         print(diff, end="" if diff.endswith("\n") else "\n")
-    print("  Preview only. Numerical verification is pending.")
+    if action == "preview":
+        print("  Preview only. Numerical verification is pending.")
+    else:
+        for check in payload["checks"]:
+            print(
+                f"  Built-in {check['pattern']} template passed (CPU, eval). "
+                f"Max output error {check['max_output_error']:.3g}, "
+                f"gradient error {check['max_gradient_error']:.3g}."
+            )
+        print("  Target code was not executed. Run your model tests before committing.")
+        if action == "apply":
+            print(f"  Applied. Backup: {payload['file']}.sdpa.bak")
     return 0 if result.ok else 1
 
 
@@ -880,9 +895,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_validate.add_argument("--json", action="store_true", help="Machine-readable output")
 
     p_sdpa = sub.add_parser(
-        "sdpa", help="Preview a minGPT-style causal attention migration to SDPA"
+        "sdpa", allow_abbrev=False, help="Preview or migrate minGPT and timm ViT attention to SDPA"
     )
     p_sdpa.add_argument("repo", help="Repository path")
+    actions = p_sdpa.add_mutually_exclusive_group()
+    actions.add_argument(
+        "--verify", metavar="FILE", help="Check built-in templates for a relative file"
+    )
+    actions.add_argument(
+        "--apply", metavar="FILE", help="Check templates, back up and update a relative file"
+    )
+    actions.add_argument(
+        "--rollback", metavar="FILE", help="Restore an unchanged migration from backup"
+    )
     p_sdpa.add_argument("--json", action="store_true", help="Machine-readable output")
 
     return parser
