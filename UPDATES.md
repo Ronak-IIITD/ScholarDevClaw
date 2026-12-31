@@ -2,7 +2,16 @@
 
 ## 0) Last Updated + Changelog
 
-**Last updated:** 2026-12-31 (guarded SDPA migrations and full ViT benchmark)
+**Last updated:** 2026-12-31 (embedding consistency and SDPA benchmark repeat)
+
+### 2026-12-31 (embedding consistency and SDPA benchmark repeat)
+
+- Fixed blank search text producing a unit vector with the optional sentence
+  encoder. Both backends now return a zero vector without invoking the model.
+- Forced fresh analysis in the nanoGPT test that checks the uncached title
+  so a second local run can reuse the same home directory.
+- Repeated the ViT benchmark at `20bab34`: 61.39 ms before and 55.01 ms after,
+  with the same maximum absolute logit and gradient errors as the first run.
 
 ### 2026-12-31 (guarded SDPA migrations and full ViT benchmark)
 

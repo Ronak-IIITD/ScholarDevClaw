@@ -352,6 +352,9 @@ class TestEmbeddingIndex:
         idx = EmbeddingIndex(cache_dir=tmp_path)
         vec = idx.encode("")
         assert np.linalg.norm(vec) == 0.0
+        idx._model = object()  # Blank queries must bypass even a loaded encoder.
+        for text in ("", " \t\n"):
+            np.testing.assert_array_equal(idx.encode(text), np.zeros(idx.dimension))
 
     def test_encode_same_text_same_vector(self, tmp_path: Path):
         idx = EmbeddingIndex(cache_dir=tmp_path)

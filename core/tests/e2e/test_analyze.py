@@ -23,7 +23,7 @@ from scholardevclaw.application.pipeline import run_analyze  # noqa: E402
 class TestE2EAnalyze:
     def test_analyze_nanogpt_detects_python(self):
         repo_path = get_nanogpt_path()
-        result = run_analyze(str(repo_path))
+        result = run_analyze(str(repo_path), use_cache=False)
 
         assert result.ok is True
         assert result.title == "Repository Analysis"
