@@ -110,6 +110,8 @@ class EmbeddingIndex:
         return self._backend
 
     def encode(self, text: str) -> np.ndarray:
+        if not text.strip():
+            return np.zeros(self.dimension, dtype=np.float32)
         if self._model is not None:
             vector = self._model.encode(
                 [text],
