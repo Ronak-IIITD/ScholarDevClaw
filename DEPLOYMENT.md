@@ -162,7 +162,8 @@ scholardevclaw tui
 
 ### Option 1: CLI installer (GitHub Pages)
 
-GitHub Pages serves `landing/install.sh` without a website. To ship a new
+GitHub Pages serves `landing/install.sh`. Until `landing/index.html` exists,
+deployment generates a redirect to the README installation section. To ship a new
 preview, update the package version and release notes, then push the matching
 `preview-v<version>` tag after CI passes. The Developer Preview workflow tests
 and publishes the archives. Verify the wheel against the release checksums,
@@ -282,7 +283,7 @@ docker build -f docker/Dockerfile.agent -t scholardevclaw-agent:ci .
 
 ### GitHub Pages Not Showing
 
-**Problem**: The installer URL is unavailable. A 404 at the site root is expected.
+**Problem**: The installer URL or the site root returns 404.
 **Solution**:
 1. Check if GitHub Pages is enabled in repository settings
 2. Verify source is set to `gh-pages` branch

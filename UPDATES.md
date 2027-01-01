@@ -2,7 +2,12 @@
 
 ## 0) Last Updated + Changelog
 
-**Last updated:** 2027-01-01 (2.1.0a2 distribution)
+**Last updated:** 2027-01-01 (GitHub Pages homepage redirect)
+
+### 2027-01-01 (GitHub Pages homepage redirect)
+
+- Send homepage visitors to the README installation instructions while the
+  website is offline. The direct `/ScholarDevClaw/install.sh` URL is unchanged.
 
 ### 2027-01-01 (2.1.0a2 distribution)
 

@@ -57,6 +57,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Direct visitors to installation instructions until the site launches
+        run: |
+          if [ ! -f landing/index.html ]; then
+            url="https://github.com/$GITHUB_REPOSITORY#install-the-local-agent"
+            cat > landing/index.html <<EOF
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta http-equiv="refresh" content="0; url=$url">
+          <title>Install ScholarDevClaw</title>
+          <a href="$url">Install the ScholarDevClaw local agent</a>
+          </html>
+          EOF
+          fi
+
       - name: Deploy to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
         with:
