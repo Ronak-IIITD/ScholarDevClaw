@@ -52,6 +52,8 @@ jobs:
               test "$(scholardevclaw --version)" = "scholardevclaw $version"
               python -c 'from importlib.util import find_spec; assert find_spec("torch") is None'
               python "$GITHUB_WORKSPACE/scripts/demo_sdpa.py"
+              python -m pip install "${archive}[tui]"
+              python -c 'import scholardevclaw.tui.app'
             )
             rm -r "$scratch/clean"
           done

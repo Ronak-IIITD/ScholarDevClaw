@@ -89,7 +89,7 @@ ml = [
     "sentence-transformers>=3.0.0",
     "faiss-cpu>=1.8.0",
 ]
-tui = ["textual>=0.82.0"]
+tui = ["textual>=0.82.0", "psutil>=5.9.0", "jinja2>=3.1.0"]
 security = ["bandit>=1.7.0", "semgrep>=1.0.0"]
 crypto = ["cryptography>=42.0.0"]
 ingestion = [

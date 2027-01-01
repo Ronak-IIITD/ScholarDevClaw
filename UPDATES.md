@@ -8,6 +8,8 @@
 
 - Prepared GitHub prerelease instructions for the packaged CLI, TUI and
   guarded minGPT and timm ViT migrations.
+- Declared the terminal UI's psutil and Jinja2 dependencies and tested TUI
+  imports in the clean archive installation workflow.
 
 ### 2027-01-01 (ViT benchmark results in README)
 
