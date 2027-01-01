@@ -2,7 +2,12 @@
 
 ## 0) Last Updated + Changelog
 
-**Last updated:** 2027-01-01 (ViT benchmark results in README)
+**Last updated:** 2027-01-01 (2.1.0a2 distribution)
+
+### 2027-01-01 (2.1.0a2 distribution)
+
+- Prepared GitHub prerelease instructions for the packaged CLI, TUI and
+  guarded minGPT and timm ViT migrations.
 
 ### 2027-01-01 (ViT benchmark results in README)
 
