@@ -4,6 +4,36 @@ Migrate supported minGPT and timm Vision Transformer attention to PyTorch's
 `scaled_dot_product_attention` (SDPA). `nanogpt-opt sdpa` previews the diff and
 explains skipped patterns. Writes require an explicit file and `--apply`.
 
+## Install the local agent
+
+Linux, macOS or WSL with Bash, curl and Python 3.10–3.12 including `venv`:
+
+```bash
+curl -fsSL https://ronak-iiitd.github.io/ScholarDevClaw/install.sh | bash
+```
+
+[Inspect the installer](landing/install.sh) before running it. It verifies the
+preview wheel's SHA-256, installs in `~/.local/share/scholardevclaw` and links
+both commands into `~/.local/bin`. No sudo or shell profile changes. If needed,
+run `export PATH="$HOME/.local/bin:$PATH"`.
+
+From a trusted project directory:
+
+```bash
+scholardevclaw agent --repo .
+```
+
+Type `help` for commands or `exit` to quit. The agent can run shell commands
+and edit files. For a read-only SDPA preview, run `nanogpt-opt sdpa .` directly.
+The separate `scholardevclaw tui` requires the source checkout and Bun.
+
+PyTorch is optional. To enable `--verify` and `--apply`, install a compatible
+PyTorch build in the agent environment, for example:
+
+```bash
+"$HOME/.local/share/scholardevclaw/current/bin/python" -m pip install 'torch>=2.1'
+```
+
 ## Benchmark results: timm ViT-Base/16
 
 Migrating one attention class in [timm v0.6.13](https://github.com/huggingface/pytorch-image-models/blob/2696eedd1b1763b9da06e68c1af3c5ed360fe687/timm/models/vision_transformer.py#L202-L227)
@@ -29,7 +59,7 @@ The [benchmark](scripts/benchmark_sdpa_vit.py) used identical randomly initializ
 weights. It measured numerical agreement and latency on this device. Accuracy
 on real images and performance on other hardware remain untested.
 
-## Install the developer preview
+## Alternative: install from source
 
 Use Python 3.10–3.12 and Git. From this checkout, install the current CLI
 with PyTorch for numerical checks. For static preview alone use `./core`
@@ -42,8 +72,8 @@ python -m pip install './core[torch]'
 nanogpt-opt --version
 ```
 
-The older [2.1.0a1 prerelease](https://github.com/Ronak-IIITD/ScholarDevClaw/releases/tag/preview-v2.1.0a1)
-only previews minGPT migrations.
+The [2.1.0a2 prerelease](https://github.com/Ronak-IIITD/ScholarDevClaw/releases/tag/preview-v2.1.0a2)
+includes the wheel, source archive and checksums.
 
 ## Reproduce the demo
 

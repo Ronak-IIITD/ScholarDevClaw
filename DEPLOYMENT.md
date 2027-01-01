@@ -1,13 +1,13 @@
 # ScholarDevClaw Deployment Guide
 
-This guide covers deployment scenarios for ScholarDevClaw, focusing on the landing page and core services.
+This guide covers distribution of the local installer and deployment of core services.
 
 ## Table of Contents
 
 - [Quick Start](#quick-start)
 - [Production Readiness Instructions (Week 1 + Week 2)](#production-readiness-instructions-week-1--week-2)
 - [Deployment Options](#deployment-options)
-  - [Option 1: Landing Page (GitHub Pages)](#option-1-landing-page-github-pages)
+  - [Option 1: CLI installer (GitHub Pages)](#option-1-cli-installer-github-pages)
   - [Option 2: Production API Stack (Docker Compose)](#option-2-production-api-stack-docker-compose)
 - [CI/CD Pipeline](#cicd-pipeline)
 - [Troubleshooting](#troubleshooting)
@@ -127,13 +127,20 @@ cd agent && bun run build
 # One-line install
 curl -fsSL https://ronak-iiitd.github.io/ScholarDevClaw/install.sh | bash
 
-# Or via pip
-pip install scholardevclaw
+export PATH="$HOME/.local/bin:$PATH"
 
 # Test installation
 scholardevclaw --help
-scholardevclaw demo
+nanogpt-opt sdpa .
+scholardevclaw agent --repo .
 ```
+
+The installer uses `~/.local/share/scholardevclaw/<version>` with a `current`
+symlink. Repeating the command reuses that version. A new version gets its
+own environment, so reinstall optional packages such as PyTorch after upgrading.
+To uninstall, verify that `~/.local/bin/scholardevclaw` and
+`~/.local/bin/nanogpt-opt` point into that directory, remove those two links
+and remove `~/.local/share/scholardevclaw`. Keep `~/.scholardevclaw` for user data.
 
 ### For Developers (Want to Deploy)
 ```bash
@@ -141,10 +148,7 @@ scholardevclaw demo
 git clone https://github.com/Ronak-IIITD/ScholarDevClaw.git
 cd ScholarDevClaw
 
-# Option 1: Deploy landing page to GitHub Pages (automatic on push)
-# Just push changes to landing/ directory
-
-# Option 2: Run locally for development
+# Run locally for development
 cd core
 python3 -m venv .venv
 source .venv/bin/activate
@@ -156,10 +160,15 @@ scholardevclaw tui
 
 ## Deployment Options
 
-### Option 1: Landing Page (GitHub Pages)
+### Option 1: CLI installer (GitHub Pages)
 
-The static landing page in `landing/` is deployed by
-`.github/workflows/pages.yml` whenever `landing/**` changes on `main`.
+GitHub Pages serves `landing/install.sh` without a website. To ship a new
+preview, update the package version and release notes, then push the matching
+`preview-v<version>` tag after CI passes. The Developer Preview workflow tests
+and publishes the archives. Verify the wheel against the release checksums,
+then update `version` and `digest` in `landing/install.sh` together.
+Test in a fresh home directory before merging. The root `install.sh` is for
+local development from a checkout.
 
 One-time repository setup:
 
@@ -167,7 +176,7 @@ One-time repository setup:
 2. Select **Deploy from a branch**.
 3. Choose `gh-pages` and `/ (root)`.
 
-The public URL is `https://ronak-iiitd.github.io/ScholarDevClaw/`.
+The installer URL is `https://ronak-iiitd.github.io/ScholarDevClaw/install.sh`.
 
 ### Option 2: Production API Stack (Docker Compose)
 
@@ -210,8 +219,8 @@ Prometheus remain internal Docker services by default.
 
 #### 2. Pages Workflow (`.github/workflows/pages.yml`)
 **Triggers**: Push to `main` (changes to `landing/**`), Manual dispatch
-**Action**: Deploys landing page to `gh-pages` branch
-**URL**: `https://ronak-iiitd.github.io/ScholarDevClaw/`
+**Action**: Publishes the installer to the `gh-pages` branch
+**URL**: `https://ronak-iiitd.github.io/ScholarDevClaw/install.sh`
 
 #### 3. Release Workflow (`.github/workflows/release.yml`)
 **Triggers**: Push tags (`v*`), Manual dispatch
@@ -273,7 +282,7 @@ docker build -f docker/Dockerfile.agent -t scholardevclaw-agent:ci .
 
 ### GitHub Pages Not Showing
 
-**Problem**: Landing page not visible at GitHub Pages URL
+**Problem**: The installer URL is unavailable. A 404 at the site root is expected.
 **Solution**:
 1. Check if GitHub Pages is enabled in repository settings
 2. Verify source is set to `gh-pages` branch

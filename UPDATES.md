@@ -10,6 +10,9 @@
   guarded minGPT and timm ViT migrations.
 - Declared the terminal UI's psutil and Jinja2 dependencies and tested TUI
   imports in the clean archive installation workflow.
+- Replaced the old GitHub Pages HTML with a checksum-pinned Bash installer.
+  The install links `scholardevclaw` and `nanogpt-opt` into the user's local
+  bin directory. Added CI checks for repeat installs and command collisions.
 
 ### 2027-01-01 (ViT benchmark results in README)
 
