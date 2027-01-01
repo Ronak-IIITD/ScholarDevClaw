@@ -1,6 +1,10 @@
-name: Deploy Landing Page
+name: Deploy CLI installer
 
 on:
+  pull_request:
+    paths:
+      - "landing/**"
+      - ".github/workflows/pages.yml"
   push:
     branches: [main]
     paths:
@@ -9,15 +13,45 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # Allow only one concurrent deployment
 concurrency:
-  group: "pages"
+  group: "pages-${{ github.ref }}"
   cancel-in-progress: false
 
 jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test piped installation, repeat install and command conflicts
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/installer home"
+          export PATH="$HOME/.local/bin:$PATH"
+          bash -n landing/install.sh
+          mkdir -p "$RUNNER_TEMP/project"
+          echo 'class Model: pass' > "$RUNNER_TEMP/project/model.py"
+          for attempt in 1 2; do
+            cat landing/install.sh | bash
+            scholardevclaw agent help
+            nanogpt-opt sdpa "$RUNNER_TEMP/project" --json
+          done
+          rm "$HOME/.local/bin/nanogpt-opt"
+          echo existing > "$HOME/.local/bin/nanogpt-opt"
+          if bash landing/install.sh; then exit 1; fi
+          grep -qx existing "$HOME/.local/bin/nanogpt-opt"
+
   deploy:
+    needs: smoke
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://ronak-iiitd.github.io/ScholarDevClaw/sitemap.xml
