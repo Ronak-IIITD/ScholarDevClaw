@@ -2,7 +2,12 @@
 
 ## 0) Last Updated + Changelog
 
-**Last updated:** 2026-12-31 (embedding consistency and SDPA benchmark repeat)
+**Last updated:** 2027-01-01 (ViT benchmark results in README)
+
+### 2027-01-01 (ViT benchmark results in README)
+
+- Published both December 31 ViT-Base/16 GPU measurements near the top of
+  the README, alongside numerical checks, rollback results and test limits.
 
 ### 2026-12-31 (embedding consistency and SDPA benchmark repeat)
 
