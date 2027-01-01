@@ -4,6 +4,31 @@ Migrate supported minGPT and timm Vision Transformer attention to PyTorch's
 `scaled_dot_product_attention` (SDPA). `nanogpt-opt sdpa` previews the diff and
 explains skipped patterns. Writes require an explicit file and `--apply`.
 
+## Benchmark results: timm ViT-Base/16
+
+Migrating one attention class in [timm v0.6.13](https://github.com/huggingface/pytorch-image-models/blob/2696eedd1b1763b9da06e68c1af3c5ed360fe687/timm/models/vision_transformer.py#L202-L227)
+enabled SDPA in all 12 blocks of an 86.9-million-parameter Vision Transformer.
+**Median inference latency for the full model fell by about 10%** in two GPU runs.
+
+| Run | Original | With SDPA | Latency reduction |
+|---|---:|---:|---:|
+| 1 | 60.32 ms | 54.41 ms | 9.8% |
+| 2 | 61.39 ms | 55.01 ms | 10.4% |
+
+Both runs used an RTX 4050 Laptop GPU, PyTorch 2.12.0+cu130 and FP32 batches
+of two synthetic 384 × 384 images. Each median covers 30 timed forward passes
+per model after five warmups, alternating which model ran first.
+
+| Check | Result |
+|---|---|
+| Inference logits | Maximum absolute difference: 2.69 × 10⁻⁶ or less |
+| Three SGD steps | Losses matched within tolerance; maximum absolute input and parameter gradient difference below 4.19 × 10⁻⁶ |
+| Rollback | Restored the original source file byte for byte |
+
+The [benchmark](scripts/benchmark_sdpa_vit.py) used identical randomly initialized
+weights. It measured numerical agreement and latency on this device. Accuracy
+on real images and performance on other hardware remain untested.
+
 ## Install the developer preview
 
 Use Python 3.10–3.12 and Git. From this checkout, install the current CLI
@@ -71,20 +96,6 @@ Apply rewrites all supported sites in the selected file, creates a sibling
 Existing backups block application. Rollback requires the current bytes to
 match the migration regenerated from the backup. Use the same CLI version.
 Keep the backup private and remove it after accepting the change.
-
-## Reproduce the full ViT benchmark
-
-```bash
-python -m pip install torchvision pillow
-python scripts/benchmark_sdpa_vit.py
-```
-
-This separate benchmark downloads and runs [pinned timm code](https://github.com/huggingface/pytorch-image-models/tree/2696eedd1b1763b9da06e68c1af3c5ed360fe687)
-in a temporary checkout. It checks migration and rollback, 12 SDPA calls,
-logits, losses and gradients over three SGD steps. It times 30 alternating
-forward passes per model after five warmups, using CUDA when available.
-Inputs are synthetic 384×384 images, batch 2, FP32, with identical random
-weights. Results measure numerical agreement and latency, not accuracy.
 
 ## Contributing
 
