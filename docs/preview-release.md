@@ -6,11 +6,14 @@ With Python 3.10–3.12, activate a fresh virtual environment, download the whee
 below, then run:
 
 ```bash
-python -m pip install './scholardevclaw-2.1.0a2-py3-none-any.whl[tui]'
+python -m pip install ./scholardevclaw-2.1.0a2-py3-none-any.whl
+scholardevclaw agent --repo .
 nanogpt-opt --version
 nanogpt-opt sdpa /path/to/minGPT
 ```
 
+Type `exit` to leave the interactive agent. The separate `scholardevclaw tui`
+command requires the source checkout and Bun.
 The source archive can also be installed with `python -m pip install`.
 `SHA256SUMS` lists checksums for both archives. Release CI installs each
 archive in a fresh environment and runs the pinned minGPT demo without

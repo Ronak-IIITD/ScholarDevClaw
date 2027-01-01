@@ -6,7 +6,7 @@
 
 ### 2027-01-01 (2.1.0a2 distribution)
 
-- Prepared GitHub prerelease instructions for the packaged CLI, TUI and
+- Prepared GitHub prerelease instructions for the packaged CLI, agent and
   guarded minGPT and timm ViT migrations.
 - Declared the terminal UI's psutil and Jinja2 dependencies and tested TUI
   imports in the clean archive installation workflow.
